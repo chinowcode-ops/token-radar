@@ -43,6 +43,31 @@ Node 22 or newer, standard library only. Reads the snapshot, writes `out/board.j
 `out/data.js`, `out/dashboard/` and `out/dossier.json`. Two runs produce byte-identical
 output. No network access: the dashboard renders fully offline.
 
+## Top rows on the terminal
+
+```sh
+node main.ts --input <path to snapshot.json> --top 10
+```
+
+`--top N` prints the top N rows as a plain-text table after the usual summary
+lines: rank, protocol slug, implied launch value, category, and chains. A footer
+totals the shown rows and says what share of the whole board they are, so
+`--top 10` also shows how top-heavy the ranking is. The flag changes nothing
+else — the files written are byte-identical with or without it, and a number
+larger than the board just prints the whole board. `--top 0` and non-numbers
+are refused before any file is written. Example output (`--top 3`):
+
+```
+token radar: top 3 by implied value
+rank  protocol              implied value  category       chains
+----------------------------------------------------------------
+   1  steakhouse-financial   $583,082,314  Risk Curators  Base, Ethereum, Robinhood Chain, Arbitrum, Solana, Monad, Arc, Katana, Polygon, Unichain, Corn
+   2  sentora-curator        $529,304,096  Risk Curators  Ethereum, Ink, Solana, Tempo
+   3  gauntlet               $347,269,683  Risk Curators  Base, Binance, Ethereum, Arbitrum, Stable, Morph, Solana, Hyperliquid L1, Polygon, Optimism, Unichain, Katana, Arc, Tempo
+----------------------------------------------------------------
+total  3 rows                $1,459,656,093  34.9% of board
+```
+
 ## Layout
 
 - `main.ts` — entry point: reads the snapshot, builds the board, writes the outputs.

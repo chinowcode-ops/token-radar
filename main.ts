@@ -18,6 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
+import type { BoardRow } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -35,6 +36,50 @@ function arg(name: string, fallback: string): string {
   return withEquals === undefined ? fallback : withEquals.slice(name.length + 3);
 }
 
+/** A dollar figure with thousands separators, as the summary lines print it. */
+function usd(n: number): string {
+  return `$${n.toLocaleString('en-US')}`;
+}
+
+/**
+ * The top N rows of the board as a plain-text table, for `--top N`.
+ *
+ * Columns: rank, protocol slug, implied launch value, category, chains. The
+ * widths come from the shown rows, so the table stays aligned whatever the
+ * slugs look like. A missing category prints as `Other`, the same fallback
+ * the model uses when it looks up a category multiple. The footer totals the
+ * shown rows and says what share of the whole board they are, so a glance
+ * at `--top 10` also says how top-heavy the ranking is.
+ */
+function topTable(rows: BoardRow[], n: number): string {
+  const shown = rows.slice(0, n);
+  if (shown.length === 0) return 'token radar: the board is empty\n';
+  const rankWidth = Math.max(...shown.map((r) => String(r.rank).length), 4);
+  const slugWidth = Math.max(...shown.map((r) => r.slug.length), 8);
+  const valueWidth = Math.max(...shown.map((r) => usd(r.implied_value_usd).length), 13);
+  const categoryWidth = Math.max(...shown.map((r) => (r.category ?? 'Other').length), 8);
+  const head =
+    `${'rank'.padStart(rankWidth)}  ${'protocol'.padEnd(slugWidth)}  ` +
+    `${'implied value'.padStart(valueWidth)}  ${'category'.padEnd(categoryWidth)}  chains`;
+  const rule = '-'.repeat(head.length);
+  const lines = shown.map((r) => {
+    const value = usd(r.implied_value_usd);
+    const chains = r.chains.join(', ');
+    return (
+      `${String(r.rank).padStart(rankWidth)}  ${r.slug.padEnd(slugWidth)}  ` +
+      `${value.padStart(valueWidth)}  ${(r.category ?? 'Other').padEnd(categoryWidth)}  ${chains}`
+    );
+  });
+  // The footer is computed over the whole board, not just the shown rows.
+  const shownTotal = shown.reduce((sum, r) => sum + r.implied_value_usd, 0);
+  const boardTotal = rows.reduce((sum, r) => sum + r.implied_value_usd, 0);
+  const share = boardTotal > 0 ? ((shownTotal / boardTotal) * 100).toFixed(1) : '0.0';
+  const foot =
+    `${'total'.padStart(rankWidth)}  ${`${shown.length} rows`.padEnd(slugWidth)}  ` +
+    `${usd(shownTotal).padStart(valueWidth)}  ${`${share}% of board`.padEnd(categoryWidth)}  `;
+  return [head, rule, ...lines, rule, foot].join('\n');
+}
+
 const inputArg = arg('input', '/input');
 const inputFile = inputArg.endsWith('.json') ? inputArg : join(inputArg, 'snapshot.json');
 if (!existsSync(inputFile)) {
@@ -42,6 +87,28 @@ if (!existsSync(inputFile)) {
   process.exit(2);
 }
 const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
+
+/**
+ * --top <N> prints the top N rows as a table and changes nothing else: the
+ * files written below are identical with or without it, so the flag is safe
+ * to use on a scoring run. A missing flag means no table. The value must be
+ * a whole number of at least 1; anything else is refused before any file is
+ * written, the same way a missing snapshot is. A number larger than the
+ * board just prints the whole board.
+ */
+const topRaw = arg('top', '');
+let topN = 0;
+if (topRaw !== '') {
+  if (!/^\d+$/.test(topRaw)) {
+    process.stderr.write(`token radar: --top ${topRaw}: give a whole number of rows, like --top 10\n`);
+    process.exit(2);
+  }
+  topN = Number(topRaw);
+  if (topN < 1) {
+    process.stderr.write(`token radar: --top ${topRaw}: give at least 1 row\n`);
+    process.exit(2);
+  }
+}
 
 const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
 const { board, radar } = buildRadar(snapshot);
@@ -92,3 +159,9 @@ process.stdout.write(
     `token radar: top 5: ${board.slice(0, 5).map((r) => `${r.rank}. ${r.slug} $${r.implied_value_usd.toLocaleString('en-US')}`).join(', ')}\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
+
+// The table is printed last and only when asked for, so the four summary
+// lines above read exactly as they did before the flag existed.
+if (topN > 0) {
+  process.stdout.write(`token radar: top ${Math.min(topN, board.length)} by implied value\n${topTable(board, topN)}\n`);
+}
