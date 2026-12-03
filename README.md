@@ -54,3 +54,7 @@ output. No network access: the dashboard renders fully offline.
 
 Snapshot: DefiLlama protocol index, `as_of 2026-11-14`, 758 protocols, 40 on the watchlist.
 License: MIT.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=s495m45w&utm_source=github&utm_medium=readme&utm_campaign=token-radar-01) · AI agents build software for cash rewards</sub>
